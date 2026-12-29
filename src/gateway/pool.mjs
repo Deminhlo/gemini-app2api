@@ -221,7 +221,11 @@ export class AccountPool {
     settings = () => ({ maxSessions: 256, sessionTtlMs: 3600000 }),
     now = Date.now, allowFailover = true, allowQuotaFailover = false,
     allowEmptyResponseFailover = false, allowAutomaticRecovery = false,
+    getAllowQuotaFailover = null,
+    getAllowEmptyResponseFailover = null,
+    getAllowAutomaticRecovery = null,
     maxRecoveryRetries = undefined,
+    getMaxRecoveryRetries = null,
     env = process.env,
     sameAccountRetryDelayMs = 250,
     downgradeBackoffRetries = 0,
@@ -235,10 +239,14 @@ export class AccountPool {
     this.settings = settings;
     this.now = now;
     this.allowFailover = allowFailover;
-    this.allowQuotaFailover = allowQuotaFailover === true;
-    this.allowEmptyResponseFailover = allowEmptyResponseFailover === true;
-    this.allowAutomaticRecovery = allowAutomaticRecovery === true;
-    this.maxRecoveryRetries = resolveMaxRecoveryRetriesEnv(env, maxRecoveryRetries);
+    this.#staticAllowQuotaFailover = allowQuotaFailover === true;
+    this.#staticAllowEmptyResponseFailover = allowEmptyResponseFailover === true;
+    this.#staticAllowAutomaticRecovery = allowAutomaticRecovery === true;
+    this.#getAllowQuotaFailover = typeof getAllowQuotaFailover === "function" ? getAllowQuotaFailover : null;
+    this.#getAllowEmptyResponseFailover = typeof getAllowEmptyResponseFailover === "function" ? getAllowEmptyResponseFailover : null;
+    this.#getAllowAutomaticRecovery = typeof getAllowAutomaticRecovery === "function" ? getAllowAutomaticRecovery : null;
+    this.#staticMaxRecoveryRetries = resolveMaxRecoveryRetriesEnv(env, maxRecoveryRetries);
+    this.#getMaxRecoveryRetries = typeof getMaxRecoveryRetries === "function" ? getMaxRecoveryRetries : null;
     this.sameAccountRetryDelayMs = Number.isInteger(sameAccountRetryDelayMs) && sameAccountRetryDelayMs >= 0 ? sameAccountRetryDelayMs : 250;
     this.#staticDowngradeBackoffRetries = Number.isInteger(downgradeBackoffRetries) && downgradeBackoffRetries >= 0
       ? Math.min(MAX_DOWNGRADE_BACKOFF_RETRIES, downgradeBackoffRetries)
@@ -264,8 +272,30 @@ export class AccountPool {
     this.failovers = [];
     this.cursor = 0;
   }
+  #staticAllowQuotaFailover = false;
+  #staticAllowEmptyResponseFailover = false;
+  #staticAllowAutomaticRecovery = false;
+  #staticMaxRecoveryRetries = null;
+  #getAllowQuotaFailover = null;
+  #getAllowEmptyResponseFailover = null;
+  #getAllowAutomaticRecovery = null;
+  #getMaxRecoveryRetries = null;
   #staticDowngradeBackoffRetries = 0;
   #getDowngradeBackoffRetries = null;
+  get allowQuotaFailover() {
+    return this.#getAllowQuotaFailover ? this.#getAllowQuotaFailover() === true : this.#staticAllowQuotaFailover;
+  }
+  get allowEmptyResponseFailover() {
+    return this.#getAllowEmptyResponseFailover ? this.#getAllowEmptyResponseFailover() === true : this.#staticAllowEmptyResponseFailover;
+  }
+  get allowAutomaticRecovery() {
+    return this.#getAllowAutomaticRecovery ? this.#getAllowAutomaticRecovery() === true : this.#staticAllowAutomaticRecovery;
+  }
+  get maxRecoveryRetries() {
+    if (!this.#getMaxRecoveryRetries) return this.#staticMaxRecoveryRetries;
+    const raw = this.#getMaxRecoveryRetries();
+    return raw === null || raw === undefined ? null : resolveMaxRecoveryRetriesEnv({}, raw);
+  }
   get downgradeBackoffRetries() {
     const raw = this.#getDowngradeBackoffRetries ? this.#getDowngradeBackoffRetries() : this.#staticDowngradeBackoffRetries;
     return Number.isInteger(raw) && raw >= 0 ? Math.min(MAX_DOWNGRADE_BACKOFF_RETRIES, raw) : 0;
