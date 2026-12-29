@@ -12,6 +12,7 @@ import {
   date,
   relativeTime,
   formatResetCountdown,
+  formatBytes,
   accountDisplayName,
   accountCoolingDown,
   accountNeedsSignIn,
@@ -98,19 +99,57 @@ function accountCardState(a) {
   return { tone: 'teal', attention: '' };
 }
 
+function accountOutputBytes(a) {
+  const matrix = a?.modelTelemetry;
+  if (!matrix || typeof matrix !== 'object') return 0;
+  let total = 0;
+  for (const s of Object.values(matrix)) {
+    if (finite(s?.outputBytes) && s.outputBytes > 0) total += s.outputBytes;
+  }
+  return total;
+}
+
+function accountCardReadiness(a) {
+  const ok = accountOkCount(a);
+  const fail = finite(a.failures) ? Math.max(0, a.failures) : null;
+  if (ok !== null && fail !== null && ok + fail > 0) {
+    const pct = (ok / (ok + fail)) * 100;
+    const label = pct === 100 ? '100%' : pct >= 99.5 ? '99.9%' : `${num(Math.round(pct * 10) / 10)}%`;
+    const tone = pct >= 95 ? 'teal' : pct >= 80 ? 'amber' : 'rose';
+    return el('span', {
+      class: `card-rate ${tone} number`,
+      'data-stat': 'ok-rate',
+      title: L(`Success rate: ${num(ok)}/${num(ok + fail)}`, `成功率：${num(ok)}/${num(ok + fail)}`, `成功率：${num(ok)}/${num(ok + fail)}`),
+    }, `${label} OK`);
+  }
+  if (accountNeedsSignIn(a)) return el('span', { class: 'card-rate rose' }, L('Sign-in', '需登入', '需登录'));
+  if (!a.enabled) return el('span', { class: 'card-rate muted' }, t('disabled'));
+  if (accountCoolingDown(a)) return el('span', { class: 'card-rate amber' }, L('Cooldown', '冷卻中', '冷却中'));
+  if (a.routingAllowed === false) return el('span', { class: 'card-rate muted' }, L('Excluded', '已排除', '已排除'));
+  return el('span', { class: 'card-rate teal' }, L('Ready', '就緒', '就绪'));
+}
+
+function accountCardModelsRow(a) {
+  return el('div', { class: 'card-models-row', 'data-card-models': a.id },
+    hooks.accountModelChips?.(a),
+    accountCardReadiness(a));
+}
+
 function accountCardFooter(a) {
   const ok = accountOkCount(a);
   const fail = finite(a.failures) ? Math.max(0, a.failures) : null;
   const inFlight = finite(a.inFlight) ? Math.max(0, a.inFlight) : 0;
+  const bytes = accountOutputBytes(a);
   const trafficTitle = L(
-    `Success: ${ok ?? '—'} · Failed: ${fail ?? '—'} · In flight: ${inFlight}/2`,
-    `成功：${ok ?? '—'} · 失敗：${fail ?? '—'} · 執行中：${inFlight}/2`,
-    `成功：${ok ?? '—'} · 失败：${fail ?? '—'} · 执行中：${inFlight}/2`,
+    `Success: ${ok ?? '—'} · Failed: ${fail ?? '—'} · In flight: ${inFlight}/2${bytes > 0 ? ` · Output: ${formatBytes(bytes)}` : ''}`,
+    `成功：${ok ?? '—'} · 失敗：${fail ?? '—'} · 執行中：${inFlight}/2${bytes > 0 ? ` · 輸出：${formatBytes(bytes)}` : ''}`,
+    `成功：${ok ?? '—'} · 失败：${fail ?? '—'} · 执行中：${inFlight}/2${bytes > 0 ? ` · 输出：${formatBytes(bytes)}` : ''}`,
   );
   const traffic = el('div', { class: 'card-traffic number', title: trafficTitle },
     el('span', { class: 'stat-ok', 'data-stat': 'successes' }, el('span', { class: 'stat-glyph', 'aria-hidden': true }, '✓'), ok !== null ? num(ok) : '—'),
     el('span', { class: `stat-fail${fail > 0 ? ' has-failures' : ''}`, 'data-stat': 'failures' }, el('span', { class: 'stat-glyph', 'aria-hidden': true }, '✕'), fail !== null ? num(fail) : '—'),
-    inFlight > 0 && el('span', { class: `stat-active${inFlight >= 2 ? ' saturated' : ''}`, 'data-stat': 'in-flight' }, `⚡ ${num(inFlight)}/2`));
+    inFlight > 0 && el('span', { class: `stat-active${inFlight >= 2 ? ' saturated' : ''}`, 'data-stat': 'in-flight' }, `⚡ ${num(inFlight)}/2`),
+    bytes > 0 && el('span', { class: 'stat-bytes mono', 'data-stat': 'output-bytes' }, formatBytes(bytes)));
 
   const alerts = [];
   if (accountNeedsSignIn(a)) {
@@ -177,6 +216,7 @@ function accountCard(a, i) {
     id: `account-card-${a.id}`,
     tabindex: '-1',
     'data-account-card': a.id,
+    ...(!a.enabled ? { 'data-disabled': 'true' } : {}),
     ...(attention ? { 'data-attention': attention } : {}),
     style: `--account-stagger:${Math.min(i, 5) * 20}ms`,
     'aria-label': displayName,
@@ -206,6 +246,7 @@ function accountCard(a, i) {
           title: L('More / details', '更多／詳細資料', '更多／详情'),
         }))),
     dailyQuota(a),
+    accountCardModelsRow(a),
     accountCardFooter(a));
 }
 
@@ -213,10 +254,14 @@ function syncAccountCardVisuals(a) {
   const card = document.querySelector(`[data-account-card="${CSS.escape(a.id)}"]`);
   if (!card) return;
   const { tone, attention } = accountCardState(a);
+  if (!a.enabled) card.setAttribute('data-disabled', 'true');
+  else card.removeAttribute('data-disabled');
   if (attention) card.setAttribute('data-attention', attention);
   else card.removeAttribute('data-attention');
   const dot = card.querySelector(`[data-account-dot="${CSS.escape(a.id)}"]`);
   if (dot) dot.setAttribute('data-tone', tone);
+  const models = card.querySelector(`[data-card-models="${CSS.escape(a.id)}"]`);
+  if (models) models.replaceWith(accountCardModelsRow(a));
   const foot = card.querySelector(`[data-card-foot="${CSS.escape(a.id)}"]`);
   if (foot) foot.replaceWith(accountCardFooter(a));
 }

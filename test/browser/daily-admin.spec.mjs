@@ -169,13 +169,14 @@ for (const width of [390, 1440]) test(`daily layout, label semantics, keyboard a
           height: r.height,
           head: n.querySelector('.card-head').getBoundingClientRect().height,
           quota: n.querySelector('.daily-quota').getBoundingClientRect().height,
+          models: n.querySelector('.card-models-row').getBoundingClientRect().height,
           foot: n.querySelector('.card-foot').getBoundingClientRect().height,
           trigger: n.querySelector('[data-action="open-drawer"]').getBoundingClientRect().height,
         };
       }));
-      // Compact 3-row cards stay tight and form a multi-column grid on wide desktop viewports.
-      expect(sizes.every(s => s.height <= (width < 640 ? 156 : 140) && s.trigger <= 36)).toBe(true);
-      expect(sizes.every(s => s.head > 0 && s.quota > 0 && s.foot > 0)).toBe(true);
+      // Compact 4-row cards stay tight and form a multi-column grid on wide desktop viewports.
+      expect(sizes.every(s => s.height <= (width < 640 ? 220 : 196) && s.trigger <= 36)).toBe(true);
+      expect(sizes.every(s => s.head > 0 && s.quota > 0 && s.models > 0 && s.foot > 0)).toBe(true);
       if (width >= 1024) expect(Math.abs(sizes[0].y - sizes[1].y)).toBeLessThanOrEqual(2);
       await expect(page.locator('[data-account-card="acc-0"] [data-stat="successes"]')).toBeVisible();
       await expect(page.locator('[data-account-card="acc-0"] [data-stat="failures"]')).toBeVisible();

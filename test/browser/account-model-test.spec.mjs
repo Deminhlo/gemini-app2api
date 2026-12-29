@@ -49,7 +49,7 @@ test('compact account model buttons send once to the selected account, show OK/F
     await expect(page.locator('#action-dialog')).not.toBeVisible();
     await expect(card.locator('[data-action="toggle-account"]')).toHaveText('Disable');
     await expect(card).toBeVisible();
-    expect((await card.boundingBox()).height).toBeLessThan(150);
+    expect((await card.boundingBox()).height).toBeLessThan(210);
     expect(errors).toEqual([]);
   } finally { await f.close(); }
 });
