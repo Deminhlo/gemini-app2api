@@ -38,6 +38,7 @@ export function createChatExecutor({
   getAccountAccessToken,
   effectiveNativeSearchMaxPromptBytes,
   effectiveToolLimits,
+  effectiveDefaultThinkingLevel,
   chatStreamThoughts,
   keepaliveHeadersDelayMs,
   slotControls,
@@ -63,6 +64,7 @@ export function createChatExecutor({
       maxImages,
       nativeSearchMaxPromptBytes: effectiveNativeSearchMaxPromptBytes,
       ...(effectiveToolLimits !== undefined ? { toolLimits: effectiveToolLimits } : {}),
+      ...(effectiveDefaultThinkingLevel !== undefined ? { defaultThinkingLevel: effectiveDefaultThinkingLevel } : {}),
     };
     if (route === "anthropic" || route === "anthropic_count_tokens") {
       return normalizeAnthropicMessagesRequest(body, {
