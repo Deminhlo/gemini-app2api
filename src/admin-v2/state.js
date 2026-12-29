@@ -59,6 +59,9 @@ const hooks = {
   accountModelChips: () => null,
   poolPulseGrid: () => null,
   reconcileAccountList: () => {},
+  openAccountDrawer: () => {},
+  toggleAccount: () => {},
+  isQuotaRefreshError: () => false,
   bottomDeck: () => null,
 };
 

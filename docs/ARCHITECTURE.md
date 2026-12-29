@@ -142,7 +142,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 
 ### Admin Console V2 / 管理後台 V2
 
-- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `accounts.js`, `requests.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts, Access/Keys, Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
+- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `account-cards.js`, `accounts.js`, `requests.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts (compact 3-row cards in `account-cards.js`, privacy/subscription controls in `account-privacy.js`, drawer/pool orchestrator in `accounts.js`), Access/Keys, Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
 
 ---
 

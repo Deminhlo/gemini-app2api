@@ -308,7 +308,7 @@ export class AccountPool {
     return this.#telemetry.snapshot();
   }
   stats(id) {
-    if (!this.runtime.has(id)) this.runtime.set(id, { inFlight: 0, requests: 0, failures: 0, lastUsedAt: null });
+    if (!this.runtime.has(id)) this.runtime.set(id, { inFlight: 0, requests: 0, successes: 0, failures: 0, lastUsedAt: null });
     return this.runtime.get(id);
   }
   #pacingKey(accountId, model) {
@@ -610,11 +610,18 @@ export class AccountPool {
     this.#telemetry.start(accountId, model, { isRetry: false });
     try {
       const result = await execute(accountId, { owner: "admin-account-test", sessionId: null, signal, failover: false, accountTest: true });
+      stat.successes++;
       this.#telemetry.succeed(accountId, model, result);
       return { result, accountId, sessionId: crypto.randomUUID() };
     } catch (error) {
-      stat.failures++;
-      this.#telemetry.fail(accountId, model, error);
+      const benignPostIdle = error?.postToolIdleStall === true || error?.postOutputIdleStall === true;
+      if (!benignPostIdle) {
+        stat.failures++;
+        this.#telemetry.fail(accountId, model, error);
+      } else {
+        stat.successes++;
+        this.#telemetry.succeed(accountId, model, error?.partialResult ?? {});
+      }
       // A generation error is not proof that the stored OAuth grant is invalid.
       if (classifyFailure(error) === "auth") this.accounts.invalidate?.(accountId);
       throw error;
@@ -786,6 +793,7 @@ export class AccountPool {
           const result = await execute(account.id, { owner, sessionId: sessionId ?? null, responseSessionId: id, signal,
             ...(effectivePreferTierOrder === 'high_first' && subscriptionPolicy(account).skipImageUpscale ? { skipImageUpscale: true } : {}),
             failover: previous !== null, failoverReason: previous?.reason ?? null, recoveryCode: formatRecoveryCode, recoveryReason: formatRecoveryReason });
+          stat.successes++;
           this.#telemetry.succeed(account.id, model, result);
           outcome = { accountId: account.id, model, lastFailure: null };
           session.turns++;
@@ -796,6 +804,7 @@ export class AccountPool {
             stat.failures++;
             this.#telemetry.fail(account.id, model, error);
           } else {
+            stat.successes++;
             this.#telemetry.succeed(account.id, model, error?.partialResult ?? {});
             session.turns++;
           }
@@ -812,6 +821,7 @@ export class AccountPool {
             model,
             lastFailure: (!benignPostIdle && !promptTriggeredToolRejection && recoveryKind) ? { accountId: account.id, model, kind: recoveryKind } : null,
           };
+          if (benignPostIdle) throw error;
           const hasAlternative = this.available(model, eligibility).some(a => !tried.has(a.id));
           const decision = planRetry(
             {

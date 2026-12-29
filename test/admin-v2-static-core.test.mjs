@@ -530,3 +530,27 @@ test("commitRejections counters survive diagnostics sanitization and render in a
   assert.doesNotMatch(f.prefixCacheStatsText({ entries: 2, maxEntries: 128, commitRejections: Object.fromEntries([["__proto__", 1], ["no_handle", 0], ["aborted", -2], ["incomplete", 1.5]]) }), /commit rejected/);
   assert.doesNotMatch(f.prefixCacheStatsText({ entries: 2, maxEntries: 128, commitRejections: [1, 2] }), /commit rejected/);
 });
+
+test('compact account card helpers compute authoritative ok counts, compact plan labels, and compact reset labels', () => {
+  const f = fixture(false);
+  assert.equal(f.accountOkCount({ successes: 18, requests: 20, failures: 1, inFlight: 1 }), 18);
+  assert.equal(f.accountOkCount({ successes: 0, requests: 5, failures: 5, inFlight: 0 }), 0);
+  assert.equal(f.accountOkCount({ requests: 10, failures: 2, inFlight: 1 }), 7);
+  assert.equal(f.accountOkCount({ requests: 0, failures: 1, inFlight: 2 }), 0);
+  assert.equal(f.accountOkCount({}), null);
+
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'ultra' }), 'Ultra');
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'pro' }), 'Pro');
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'pro', promo: 'jio' }), 'Pro·Jio');
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'pro', promo: 'student' }), 'Pro·Edu');
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'plus' }), 'Plus');
+  assert.equal(f.compactSubscriptionLabel({ status: 'ok', tier: 'free' }), 'Free');
+  assert.equal(f.compactSubscriptionLabel({ status: 'unknown' }), '?');
+
+  assert.equal(f.compactResetLabel(Date.now() - 1000), 'now');
+  assert.equal(f.compactResetLabel(Date.now() + 30_000), '<1m');
+  assert.equal(f.compactResetLabel(Date.now() + 25 * 60_000), '25m');
+  assert.equal(f.compactResetLabel(Date.now() + 5 * 3600_000), '5h');
+  assert.equal(f.compactResetLabel(Date.now() + 3 * 86400_000), '3d');
+  assert.equal(f.compactResetLabel('invalid'), '');
+});
