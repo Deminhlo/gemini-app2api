@@ -56,6 +56,7 @@ function resolveDefaultOAuthProfile(candidate = DEFAULT_OAUTH_PROFILE) {
 // exposed or applied. Do not rewrite operator state merely to upgrade runtime.
 import {
   defaults,
+  RUNTIME_SETTING_DEFAULTS,
   currentStoredSettings,
   parseNativeYoutubeEnv,
   parsePrefixCacheEnv,
@@ -511,12 +512,6 @@ export class StateStore {
       queueWaitMs: _defaultQueueWaitMs,
       queueMaxPending: _defaultQueueMaxPending,
       downgradeBackoffRetries: _defaultDowngradeBackoffRetries,
-      defaultReasoningEffort: _defaultReasoningEffort,
-      maxRecoveryRetries: _defaultMaxRecoveryRetries,
-      chatStreamThoughts: _defaultChatStreamThoughts,
-      quotaFailoverEnabled: _defaultQuotaFailover,
-      emptyResponseFailoverEnabled: _defaultEmptyResponseFailover,
-      automaticRecoveryEnabled: _defaultAutomaticRecovery,
       ...initialSettings
     } = defaults;
     return {
@@ -820,6 +815,7 @@ export class StateStore {
   settings() {
     const mergedDefaults = {
       ...defaults,
+      ...RUNTIME_SETTING_DEFAULTS,
       ...(this.nativeYoutubeDefault !== undefined ? { nativeYoutubeEnabled: this.nativeYoutubeDefault } : {}),
       ...(this.prefixCacheDefault !== undefined ? { prefixCacheEnabled: this.prefixCacheDefault } : {}),
       ...(this.autoDeleteConversationsDefault !== undefined ? { autoDeleteConversations: this.autoDeleteConversationsDefault } : {}),

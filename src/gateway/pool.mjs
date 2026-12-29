@@ -285,20 +285,40 @@ export class AccountPool {
   get allowQuotaFailover() {
     return this.#getAllowQuotaFailover ? this.#getAllowQuotaFailover() === true : this.#staticAllowQuotaFailover;
   }
+  set allowQuotaFailover(value) {
+    this.#getAllowQuotaFailover = null;
+    this.#staticAllowQuotaFailover = Boolean(value);
+  }
   get allowEmptyResponseFailover() {
     return this.#getAllowEmptyResponseFailover ? this.#getAllowEmptyResponseFailover() === true : this.#staticAllowEmptyResponseFailover;
   }
+  set allowEmptyResponseFailover(value) {
+    this.#getAllowEmptyResponseFailover = null;
+    this.#staticAllowEmptyResponseFailover = Boolean(value);
+  }
   get allowAutomaticRecovery() {
     return this.#getAllowAutomaticRecovery ? this.#getAllowAutomaticRecovery() === true : this.#staticAllowAutomaticRecovery;
+  }
+  set allowAutomaticRecovery(value) {
+    this.#getAllowAutomaticRecovery = null;
+    this.#staticAllowAutomaticRecovery = Boolean(value);
   }
   get maxRecoveryRetries() {
     if (!this.#getMaxRecoveryRetries) return this.#staticMaxRecoveryRetries;
     const raw = this.#getMaxRecoveryRetries();
     return raw === null || raw === undefined ? null : resolveMaxRecoveryRetriesEnv({}, raw);
   }
+  set maxRecoveryRetries(value) {
+    this.#getMaxRecoveryRetries = null;
+    this.#staticMaxRecoveryRetries = value === null || value === undefined ? null : resolveMaxRecoveryRetriesEnv({}, value);
+  }
   get downgradeBackoffRetries() {
     const raw = this.#getDowngradeBackoffRetries ? this.#getDowngradeBackoffRetries() : this.#staticDowngradeBackoffRetries;
     return Number.isInteger(raw) && raw >= 0 ? Math.min(MAX_DOWNGRADE_BACKOFF_RETRIES, raw) : 0;
+  }
+  set downgradeBackoffRetries(value) {
+    this.#getDowngradeBackoffRetries = null;
+    this.#staticDowngradeBackoffRetries = Number.isInteger(value) && value >= 0 ? Math.min(MAX_DOWNGRADE_BACKOFF_RETRIES, value) : 0;
   }
   routingAllowed(id) { return this.#routingAccountIds === null || this.#routingAccountIds.has(id); }
   routingPolicy() {

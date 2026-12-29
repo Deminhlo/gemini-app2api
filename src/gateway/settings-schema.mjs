@@ -6,6 +6,15 @@ const LEGACY_DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 export const VALID_REASONING_EFFORT_SETTINGS = Object.freeze(Object.keys(REASONING_EFFORT_LEVELS));
 
+export const RUNTIME_SETTING_DEFAULTS = Object.freeze({
+  defaultReasoningEffort: "",
+  maxRecoveryRetries: null,
+  chatStreamThoughts: false,
+  quotaFailoverEnabled: false,
+  emptyResponseFailoverEnabled: false,
+  automaticRecoveryEnabled: false,
+});
+
 export const defaults = Object.freeze({
   host: "127.0.0.1",
   port: 18989,
@@ -23,16 +32,15 @@ export const defaults = Object.freeze({
   queueWaitMs: 0,
   queueMaxPending: 16,
   downgradeBackoffRetries: 0,
-  defaultReasoningEffort: "",
-  maxRecoveryRetries: null,
-  chatStreamThoughts: false,
-  quotaFailoverEnabled: false,
-  emptyResponseFailoverEnabled: false,
-  automaticRecoveryEnabled: false,
   sessionTtlMs: 3600000,
   maxSessions: 256,
   outboundUserAgent: "",
 });
+
+const ALL_SETTING_KEYS = Object.freeze([
+  ...Object.keys(defaults),
+  ...Object.keys(RUNTIME_SETTING_DEFAULTS),
+]);
 
 export function currentStoredSettings(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw fault("INVALID_SETTINGS");
@@ -170,7 +178,7 @@ export function validateSettings(input, { partial = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw fault("INVALID_SETTINGS");
   }
-  const allowed = partial ? PARTIAL_ALLOWED_SETTINGS : Object.keys(defaults);
+  const allowed = partial ? PARTIAL_ALLOWED_SETTINGS : ALL_SETTING_KEYS;
   if (Object.keys(input).some((k) => !allowed.includes(k))) {
     throw fault("UNSUPPORTED_SETTING");
   }
