@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { fault } from "./state.mjs";
 import { normalizeRoutingAccountIds } from './routing-policy.mjs';
-import { isExplicitQuotaFailure, isTransientQuotaDowngrade } from './quota-failover.mjs';
+import { isExplicitQuotaFailure, isTransientQuotaDowngrade, isUnburnedQuotaError } from './quota-failover.mjs';
 import { isVerifiedEmptyResponse } from './output-recovery.mjs';
 import {
   NON_TRANSPORT_RECOVERY_KINDS,
@@ -81,6 +81,7 @@ export function classifyFailure(error) {
 
 export const DEFAULT_DOWNGRADE_BACKOFF_SCHEDULE_MS = Object.freeze([4000, 9000]);
 export const MAX_DOWNGRADE_BACKOFF_RETRIES = 2;
+export const MAX_UNBURNED_QUOTA_FAILOVER_ATTEMPTS = 5;
 const DEFAULT_DOWNGRADE_BACKOFF_JITTER = 0.15;
 const MIN_DEADLINE_HEADROOM_MS = 5000;
 const QUOTA_FRESHNESS_MAX_AGE_MS = 30 * 60 * 1000;
@@ -111,6 +112,10 @@ export function planRetry(failure, ledger, policy, availability) {
     ? rawAutomaticKind
     : null;
   const quotaRetry = (policy.allowQuotaFailover || policy.allowAutomaticRecovery) && explicitQuota;
+  const unburnedQuotaRetry =
+    policy.allowFailover !== false &&
+    isUnburnedQuotaError(error) &&
+    (ledger.attempt + 1 < MAX_UNBURNED_QUOTA_FAILOVER_ATTEMPTS);
   const downgradeBackoffLimit = Number.isInteger(policy.downgradeBackoffRetries) && policy.downgradeBackoffRetries > 0
     ? Math.min(MAX_DOWNGRADE_BACKOFF_RETRIES, policy.downgradeBackoffRetries)
     : 0;
@@ -144,11 +149,17 @@ export function planRetry(failure, ledger, policy, availability) {
     (kind !== 'quota' || quotaAllowed) &&
     ledger.shortOutputRecoveries === 0;
   const generalRetry = policy.allowFailover && ['quota', 'transient'].includes(kind) && ledger.attempt + 1 < 3;
-  const quotaFailuresDelta = quotaRetry ? 1 : 0;
+  const quotaFailuresDelta = (quotaRetry || unburnedQuotaRetry) ? 1 : 0;
   const downgradeBackoffDelta = downgradeBackoff && !availability.hasAlternative ? 1 : 0;
+  const effectiveMaxAttempts = unburnedQuotaRetry
+    ? Math.max(
+        ledger.maxAttempts + ledger.quotaFailures + quotaFailuresDelta + usedDowngradeBackoffs + downgradeBackoffDelta,
+        MAX_UNBURNED_QUOTA_FAILOVER_ATTEMPTS,
+      )
+    : ledger.maxAttempts + ledger.quotaFailures + quotaFailuresDelta + usedDowngradeBackoffs + downgradeBackoffDelta;
   if (
-    !(automaticKind || quotaRetry || emptyRetry || generalRetry || shortOutputRetry || downgradeBackoff) ||
-    ledger.attempt + 1 >= ledger.maxAttempts + ledger.quotaFailures + quotaFailuresDelta + usedDowngradeBackoffs + downgradeBackoffDelta
+    !(automaticKind || quotaRetry || unburnedQuotaRetry || emptyRetry || generalRetry || shortOutputRetry || downgradeBackoff) ||
+    ledger.attempt + 1 >= effectiveMaxAttempts
   ) {
     return { action: 'stop', quotaFailuresDelta };
   }
@@ -171,7 +182,7 @@ export function planRetry(failure, ledger, policy, availability) {
     : undefined;
   const metadata = {
     reason,
-    quotaFailover: quotaRetry,
+    quotaFailover: quotaRetry || unburnedQuotaRetry,
     quotaDowngradeBackoff: downgradeBackoff && !availability.hasAlternative,
     emptyRecovery: emptyRetry,
     shortOutputRecovery: shortOutputRetry,

@@ -16,6 +16,7 @@ import { openDirectTurn as defaultOpenDirectTurn } from './native-transport.mjs'
 import { uploadNativeImages as defaultUploadNativeImages } from './image-upload.mjs';
 import { deleteNativeConversation as defaultDeleteNativeConversation } from './native-conversation-cleanup.mjs';
 import { downloadGeneratedImage } from './native-image-generation.mjs';
+import { isUnburnedQuotaError } from './quota-failover.mjs';
 import {
   DEFAULT_GENERATED_VIDEO_DOWNLOAD_TIMEOUT_MS,
   DEFAULT_VIDEO_GEN_TIMEOUT_MS,
@@ -478,7 +479,7 @@ export async function runNativeVideoGeneration(
       ],
     };
   } catch (err) {
-    if (err?.code === 'NATIVE_QUOTA_EXHAUSTED' && err?.generationCommitted === false) {
+    if (isUnburnedQuotaError(err)) {
       throw err;
     }
     throw ensureCommittedError(err);

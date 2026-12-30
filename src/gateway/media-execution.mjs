@@ -16,11 +16,41 @@ import {
   runNativeMusicGeneration,
   MAX_MUSIC_GEN_PROMPT_BYTES,
 } from "./native-music-generation.mjs";
+import { isUnburnedQuotaError } from "./quota-failover.mjs";
+import { confirmedSubscriptionTier } from "./provider-state.mjs";
 import {
   normalizeVideoGenerationRequest,
   runNativeVideoGeneration,
   MAX_VIDEO_GEN_PROMPT_BYTES,
 } from "./native-video-generation.mjs";
+
+export function resolveReferenceVideoHighFirst(settings, env = process.env) {
+  const raw = env?.GEMINI_REFERENCE_VIDEO_HIGH_FIRST;
+  if (raw !== undefined && raw !== "") {
+    const normalized = String(raw).trim().toLowerCase();
+    if (normalized === "0" || normalized === "false") return false;
+    if (normalized === "1" || normalized === "true") return true;
+  }
+  if (settings && typeof settings === "object" && settings.referenceVideoHighFirst === false) {
+    return false;
+  }
+  return true;
+}
+
+function accountTierOf(accounts, accId) {
+  try {
+    const acc = accounts?.list?.().find?.((a) => a.id === accId);
+    return acc ? confirmedSubscriptionTier(acc) : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function logRedactedMediaEvent(event, payload) {
+  try {
+    console.warn(JSON.stringify({ event, ...payload }));
+  } catch {}
+}
 
 function awaitWithAbort(promise, signal) {
   if (!signal) return promise;
@@ -86,6 +116,7 @@ export function createMediaExecutor({
       excludeConfirmedFree = false,
       requireConfirmedHighResImageTier = false,
       preferTierOrder = undefined,
+      hasReferenceVideo = false,
       imageCount = 0,
       runAccount,
     },
@@ -172,7 +203,7 @@ export function createMediaExecutor({
               diagnostics: attemptDiagnostics,
             });
           } catch (attemptErr) {
-            if (attemptErr?.code === "NATIVE_QUOTA_EXHAUSTED" && attemptErr?.generationCommitted === false) {
+            if (isUnburnedQuotaError(attemptErr)) {
               generationCommitted = false;
               attemptCommitted = false;
             } else if ((attemptCommitted || generationCommitted) && attemptErr && typeof attemptErr === "object") {
@@ -182,6 +213,22 @@ export function createMediaExecutor({
             if (attemptErr && typeof attemptErr === "object" && !attemptErr.mediaDiagnostics) {
               attemptErr.mediaDiagnostics = attemptDiagnostics.snapshot();
             }
+            logRedactedMediaEvent("media_attempt_error", {
+              requestId: id,
+              mediaLabel,
+              model,
+              hasReferenceVideo,
+              preferTierOrder: preferTierOrder ?? null,
+              tier: accountTierOf(accounts, acc),
+              attempt: providerAttempts,
+              errorCode: attemptErr?.code ?? null,
+              status: Number.isInteger(attemptErr?.status) ? attemptErr.status : null,
+              grpcStatus: Number.isInteger(attemptErr?.grpcStatus)
+                ? attemptErr.grpcStatus
+                : (Number.isInteger(attemptErr?.nativeEvidence?.grpcStatus) ? attemptErr.nativeEvidence.grpcStatus : null),
+              downgradeReason: attemptErr?.downgradeReason ?? attemptErr?.nativeEvidence?.downgradeReason ?? null,
+              generationCommitted: Boolean(attemptErr?.generationCommitted),
+            });
             throw attemptErr;
           }
         },
@@ -379,6 +426,10 @@ export function createMediaExecutor({
       maxReferenceImages: effectiveVideoGenMaxRefs(settings),
       maxTotalAttachments: effectiveMaxImages(settings),
     });
+    const hasReferenceVideo = (normalized.videos?.length ?? 0) > 0;
+    const preferTierOrder = hasReferenceVideo && resolveReferenceVideoHighFirst(settings)
+      ? "high_first"
+      : "lowest_first";
     return await executeCommittedNativeMedia(req, res, {
       owner,
       mcp,
@@ -388,7 +439,8 @@ export function createMediaExecutor({
       model: normalized.model,
       routingModel: normalized.modelSpec.routingModel,
       excludeConfirmedFree: true,
-      preferTierOrder: "lowest_first",
+      preferTierOrder,
+      hasReferenceVideo,
       imageCount: normalized.images.length + (normalized.videos?.length ?? 0),
       runAccount: ({ acc, accessToken, signal, deadlineAt, onGenerationCommitted, diagnostics }) => {
         diagnostics?.setPhase?.("generating");

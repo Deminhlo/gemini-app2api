@@ -13,6 +13,7 @@ import {
   extractClientGeneratePayload,
   extractModelDisplayName,
 } from './native-image-generation.mjs';
+import { isQuotaError } from './quota-failover.mjs';
 import {
   DEFAULT_VIDEO_GEN_TIMEOUT_MS,
   applyVideoBlockState,
@@ -275,8 +276,16 @@ export async function startNativeVideoGeneration(
   const cid = safeCleanupId();
   const terminalError = classifyNativeTurnEnd(endEvent, { signal, mediaLabel: 'video' });
   if (terminalError) {
-    if (sawTurnIds) markCommitted();
-    if (committed) terminalError.generationCommitted = true;
+    const isUnburnedTerminalQuota =
+      !hadMalformedFrame &&
+      !sawTerminalVideoEvidence &&
+      isQuotaError(terminalError);
+    if (isUnburnedTerminalQuota) {
+      terminalError.generationCommitted = false;
+    } else {
+      if (sawTurnIds) markCommitted();
+      if (committed) terminalError.generationCommitted = true;
+    }
     if (cid) terminalError.conversationId = cid;
     throw terminalError;
   }
